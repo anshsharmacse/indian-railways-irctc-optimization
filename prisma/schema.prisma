@@ -1,0 +1,212 @@
+// Prisma schema for Vercel Postgres (PostgreSQL)
+// Use this file when deploying to Vercel
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// Train Routes
+model Route {
+  id          String   @id @default(cuid())
+  name        String   // e.g., "Delhi-Mumbai Rajdhani"
+  code        String   @unique // e.g., "DEC-MUM-RAJ"
+  origin      String
+  destination String
+  distance    Float    // in km
+  duration    Float    // in hours
+  trains      Train[]
+  sales       Sale[]
+  forecasts   Forecast[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+// Trains
+model Train {
+  id           String   @id @default(cuid())
+  number       String   @unique // e.g., "12952"
+  name         String
+  type         String   // Rajdhani, Shatabdi, Express, etc.
+  routeId      String
+  route        Route    @relation(fields: [routeId], references: [id], onDelete: Cascade)
+  capacity     Int      // total seats
+  frequency    String   // Daily, Weekly, etc.
+  departureTime String
+  arrivalTime   String
+  sales        Sale[]
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+// Stations
+model Station {
+  id            String      @id @default(cuid())
+  name          String
+  code          String      @unique // e.g., "NDLS" for New Delhi
+  city          String
+  state         String
+  zone          String      // Railway zone
+  platformCount Int
+  footfall      Int         // daily average footfall
+  inventory     Inventory[]
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+}
+
+// Vendors
+model Vendor {
+  id             String              @id @default(cuid())
+  name           String
+  code           String              @unique
+  type           String              // Kitchen, Packaging, Delivery
+  region         String
+  rating         Float               @default(0)
+  active         Boolean             @default(true)
+  contactEmail   String?
+  contactPhone   String?
+  address        String?
+  performances   VendorPerformance[]
+  inventory      Inventory[]
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
+}
+
+// Menu Items / Meals
+model MenuItem {
+  id              String   @id @default(cuid())
+  name            String
+  category        String   // Breakfast, Lunch, Dinner, Snacks, Beverages
+  price           Float
+  cuisine         String   // North Indian, South Indian, Continental, etc.
+  isVeg           Boolean  @default(true)
+  isAvailable     Boolean  @default(true)
+  preparationTime Int      // in minutes
+  shelfLife       Int      // in hours
+  sales           Sale[]
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+}
+
+// Daily Sales Data
+model Sale {
+  id          String   @id @default(cuid())
+  date        DateTime
+  routeId     String
+  route       Route    @relation(fields: [routeId], references: [id], onDelete: Cascade)
+  trainId     String
+  train       Train    @relation(fields: [trainId], references: [id], onDelete: Cascade)
+  menuItemId  String
+  menuItem    MenuItem @relation(fields: [menuItemId], references: [id])
+  quantity    Int
+  revenue     Float
+  wastage     Int      @default(0)
+  complaints  Int      @default(0)
+  occupancy   Float    // train occupancy rate
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+// Sales Forecasts
+model Forecast {
+  id                String   @id @default(cuid())
+  date              DateTime
+  routeId           String
+  route             Route    @relation(fields: [routeId], references: [id], onDelete: Cascade)
+  predictedDemand   Int
+  confidenceLevel   Float
+  seasonalityFactor Float
+  adjustedDemand    Int
+  factors           String   // JSON string of factors
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+}
+
+// Station Inventory
+model Inventory {
+  id            String    @id @default(cuid())
+  stationId     String
+  station       Station   @relation(fields: [stationId], references: [id], onDelete: Cascade)
+  vendorId      String
+  vendor        Vendor    @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  itemCategory  String
+  currentStock  Int
+  minStock      Int       // reorder point
+  maxStock      Int       // max capacity
+  lastRestock   DateTime?
+  status        String    // Adequate, Low, Critical
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+}
+
+// Vendor Performance Scorecards
+model VendorPerformance {
+  id             String   @id @default(cuid())
+  vendorId       String
+  vendor         Vendor   @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  date           DateTime
+  onTimeDelivery Float    // percentage
+  qualityScore   Float    // out of 100
+  fillRate       Float    // percentage
+  complaintRate  Float    // percentage
+  costEfficiency Float    // score out of 100
+  overallScore   Float    // weighted average
+  remarks        String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+}
+
+// Daily KPIs
+model KPI {
+  id                   String   @id @default(cuid())
+  date                 DateTime @unique
+  fillRate             Float    @default(0)
+  wastageRate          Float    @default(0)
+  complaintRate        Float    @default(0)
+  slaAdherence         Float    @default(0)
+  costPerMeal          Float    @default(0)
+  revenue              Float    @default(0)
+  mealsServed          Int      @default(0)
+  customerSatisfaction Float    @default(0)
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+}
+
+// A/B Tests
+model ABTest {
+  id          String    @id @default(cuid())
+  name        String
+  description String?
+  route       String
+  testType    String    // Menu, Pricing, Promotion
+  variantA    String    // JSON config for variant A
+  variantB    String    // JSON config for variant B
+  startDate   DateTime
+  endDate     DateTime?
+  status      String    // Planned, Running, Completed, Paused
+  winner      String?   // A, B, or null
+  metricsA    String?   // JSON metrics for variant A
+  metricsB    String?   // JSON metrics for variant B
+  significance Float?   // statistical significance
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+}
+
+// Value Chain Process
+model ProcessStep {
+  id           String    @id @default(cuid())
+  name         String
+  stage        String    // Vendor Sourcing, Kitchen Prep, Packaging, Station Handover, Onboard Delivery, Feedback
+  description  String?
+  avgTime      Float     // in minutes
+  efficiency   Float     // percentage
+  bottlenecks  String?   // JSON array of bottleneck descriptions
+  improvements String?   // JSON array of improvement suggestions
+  order        Int
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+}
